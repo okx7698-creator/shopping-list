@@ -286,9 +286,13 @@ async function scan(canvas){
   }catch(e){}
   try{await script('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     const {data}=await Tesseract.recognize(canvas,'heb+eng');
-    const lines=data.text.split('\n').map(l=>l.trim()).filter(Boolean);
-    out.numbers=[...new Set(lines.flatMap(l=>l.match(/\d[\d -]{4,}\d/g)||[]).map(n=>n.replace(/ /g,'')))];
-    out.lines=[...new Set(lines.filter(l=>(l.match(/\p{L}/gu)||[]).length>=3))].slice(0,8);
+    const rows=(data.lines||[]).map(l=>({t:l.text.trim(),c:l.confidence})).filter(l=>l.t);
+    out.numbers=[...new Set(rows.filter(l=>l.c>=60).flatMap(l=>l.t.match(/\d[\d -]{4,}\d/g)||[]).map(n=>n.replace(/ /g,'')))];
+    /* שורות עם ביטחון נמוך או הרבה סימנים מוזרים הן ג'יבריש, לא מציעים אותן */
+    out.lines=[...new Set(rows.filter(l=>{
+      const letters=(l.t.match(/\p{L}/gu)||[]).length;
+      return l.c>=70&&letters>=3&&letters/l.t.replace(/\s/g,'').length>=.8;
+    }).map(l=>l.t))].slice(0,6);
   }catch(e){out.failed=true}
   return out;
 }
@@ -306,7 +310,6 @@ async function gotPhoto(file){
   render();edit(s,i,{scanning:true});
   const r=await scan(pic.canvas);
   if(r.barcode)i.sku=r.barcode;
-  if(r.lines[0]&&i.name==='מוצר מתמונה')i.name=r.lines[0];
   save();render();
   if(dlg.open&&dlg.dataset.item===i.id)edit(s,i,r);
 }
@@ -323,6 +326,7 @@ function edit(s,i,r={}){
     ${safeUrl(i.link)?`<a class="link" href="${esc(i.link)}" target="_blank" rel="noopener">פתח את דף המוצר</a>`:''}
     ${i.photo?`<img class="photo" src="${i.photo}" alt="">`:''}
     ${r.scanning?'<div class="meta">מזהה טקסט וברקוד… בפעם הראשונה זה לוקח יותר זמן.</div>':''}
+    ${r.lines&&!r.lines.length&&!r.scanning&&!r.failed?'<div class="meta">לא זוהה שם ברור בתמונה. הקלד את השם ידנית.</div>':''}
     ${r.failed?'<div class="meta">זיהוי הטקסט לא עלה. בדוק חיבור לאינטרנט.</div>':''}
     ${opts(r.numbers,'sku')}${opts(r.lines,'name')}
     <button class="btn alt" data-m="photo">${i.photo?'החלף תמונה':'הוסף תמונה'}</button>
