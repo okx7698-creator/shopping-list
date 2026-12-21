@@ -38,7 +38,10 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .srow{display:flex;align-items:center;gap:10px;min-height:64px;border-radius:20px;padding:8px 12px;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 45%,#000))}
 .srow .name{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
 .srow button{width:40px;height:44px;display:grid;place-items:center;flex:none}
-.srow .grip{touch-action:none;cursor:grab}
+.srow{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.srow .grip{opacity:.8}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border-radius:20px;padding:7px 14px;color:var(--accent);font-size:15px}
+.pill svg{width:18px;height:18px}
 .srow.drag{box-shadow:0 0 0 2px #fff}
 .srow:first-child .up,.srow:last-child .down{opacity:.25}
 .glow{position:fixed;inset:0 0 auto;height:360px;background:radial-gradient(ellipse at top,color-mix(in srgb,var(--c) 55%,transparent),transparent 70%);pointer-events:none;z-index:-1}
@@ -156,7 +159,7 @@ function render(){
   if(sorting)return renderSort();
   const total=S.stores.reduce((n,s)=>n+open(s).length,0);
   main.innerHTML=`<div class="wrap">
-    <div class="top"><div><button class="link" data-act="backup">גיבוי</button>${S.stores.length>1?'<button class="link" data-act="sort">סדר חנויות</button>':''}</div><button class="round" data-act="new-store" aria-label="הוסף חנות"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <div class="top"><div><button class="link" data-act="backup">גיבוי</button>${S.stores.length>1?'<button class="pill" data-act="sort"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg>סדר חנויות</button>':''}</div><button class="round" data-act="new-store" aria-label="הוסף חנות"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <h1>קניות לפי חנות</h1>
     <p class="sub">${total?`${total} פריטים לקנות ב־${S.stores.length} חנויות`:'אין כרגע מה לקנות'}</p>
     <input class="field" id="q" type="search" placeholder="חפש מוצר ברשימות" value="${esc(query)}">
@@ -166,7 +169,7 @@ function render(){
 function renderSort(){
   main.innerHTML=`<div class="wrap">
     <div class="top"><button class="link" data-act="sort-done">סיום</button></div>
-    <h1>סדר חנויות</h1><p class="sub">גרור מהפסים, או השתמש בחצים</p>
+    <h1>סדר חנויות</h1><p class="sub">החזק ושחרר כדי לגרור חנות למקום אחר, או השתמש בחצים</p>
     <div class="wrap" id="sort">${S.stores.map(s=>`<div class="srow" data-store="${s.id}" style="--c:${COLORS[s.color]}">
       <button class="grip" aria-label="גרור את ${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="name">${esc(s.name)}</span>
@@ -179,9 +182,8 @@ function saveOrder(){
 }
 /* גרירה: מזיזים את השכנים ולא את השורה הנגררת, כדי לא לאבד את המגע */
 main.addEventListener('pointerdown',e=>{
-  const grip=e.target.closest('.grip');if(!grip)return;
+  const row=e.target.closest('.srow'),grip=row;if(!row||e.target.closest('.up,.down'))return;
   e.preventDefault();
-  const row=grip.parentElement;
   try{grip.setPointerCapture(e.pointerId)}catch(x){}
   row.classList.add('drag');
   const move=ev=>{
@@ -379,7 +381,17 @@ main.addEventListener('input',e=>{
   if(e.target.id==='q'){query=e.target.value.trim();results()}
   if(e.target.id==='name')chips(store(current),e.target.value.trim());
 });
+let pressT=null,pressed=false;
+main.addEventListener('pointerdown',e=>{
+  const c=e.target.closest('.store');if(!c||S.stores.length<2)return;
+  const x=e.clientX,y=e.clientY;clearTimeout(pressT);
+  const cancel=ev=>{if(ev.type==='pointerup'||Math.hypot(ev.clientX-x,ev.clientY-y)>10){clearTimeout(pressT);removeEventListener('pointermove',cancel);removeEventListener('pointerup',cancel);removeEventListener('pointercancel',cancel)}};
+  addEventListener('pointermove',cancel);addEventListener('pointerup',cancel);addEventListener('pointercancel',cancel);
+  pressT=setTimeout(()=>{pressed=true;navigator.vibrate?.(20);sorting=true;query='';render()},550);
+});
+main.addEventListener('contextmenu',e=>{if(e.target.closest('.store'))e.preventDefault()});
 main.addEventListener('click',e=>{
+  if(pressed){pressed=false;e.preventDefault();return}
   const b=e.target.closest('[data-act]');if(!b)return;
   const sid=b.closest('[data-store]')?.dataset.store||current,s=store(sid),
     iid=b.closest('[data-id]')?.dataset.id,i=s?.items.find(x=>x.id===iid),act=b.dataset.act;
